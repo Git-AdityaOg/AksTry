@@ -1,0 +1,54 @@
+# azure-pipelines.yml
+# CI pipeline: build app, build Docker image, push to Docker Hub, publish deploy artifacts.
+#
+# SETUP REQUIRED BEFORE THIS WILL RUN:
+# 1. Project Settings -> Service connections -> New -> Docker Registry -> Docker Hub
+#    Name it exactly: dockerhub-connection  (or change the variable below)
+# 2. Replace 'yourusername/myapp' below with your actual Docker Hub repo path.
+
+trigger:
+  branches:
+    include:
+      - main
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+variables:
+  dockerHubConnection: 'dockerhub-connection'
+  imageName: 'yourusername/myapp'      # <-- CHANGE THIS to your Docker Hub username/repo
+  tag: '$(Build.BuildId)'
+
+stages:
+- stage: Build
+  displayName: 'Build and Push Docker Image'
+  jobs:
+  - job: BuildAndPush
+    steps:
+
+    - task: Docker@2
+      displayName: 'Build Docker image'
+      inputs:
+        command: build
+        repository: $(imageName)
+        dockerfile: '**/Dockerfile'
+        tags: |
+          $(tag)
+          latest
+
+    - task: Docker@2
+      displayName: 'Push image to Docker Hub'
+      inputs:
+        command: push
+        containerRegistry: $(dockerHubConnection)
+        repository: $(imageName)
+        tags: |
+          $(tag)
+          latest
+
+    - task: PublishPipelineArtifact@1
+      displayName: 'Publish deploy manifests (ARM + K8s)'
+      inputs:
+        targetPath: '$(Build.SourcesDirectory)/deploy'
+        artifact: 'manifests'
+        publishLocation: 'pipeline'
